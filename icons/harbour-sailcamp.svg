@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <circle cx="128" cy="128" r="120" fill="#1da0c3"/>
+  <!-- Bandcamp-like parallelogram -->
+  <path d="M58 168 L104 88 L198 88 L152 168 Z" fill="#ffffff"/>
+  <!-- sound waves -->
+  <path d="M176 60 a40 40 0 0 1 32 24" stroke="#ffffff" stroke-width="10" fill="none" stroke-linecap="round"/>
+  <path d="M174 36 a64 64 0 0 1 52 40" stroke="#ffffff" stroke-width="10" fill="none" stroke-linecap="round" opacity="0.7"/>
+</svg>

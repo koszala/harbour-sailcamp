@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+X-Nemo-Application-Type=silica-qt5
+Icon=harbour-sailcamp
+Exec=harbour-sailcamp
+Name=Sailcamp
+
+[X-Sailjail]
+OrganizationName=com.koszala
+ApplicationName=sailcamp
+Permissions=Internet;Audio;MediaIndexing
