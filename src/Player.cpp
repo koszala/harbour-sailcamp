@@ -1,13 +1,12 @@
 #include "Player.h"
+#include "AppSettings.h"
 #include "Episode.h"
 #include "TrackModel.h"
 
 #include <QAudio>
 #include <QCoreApplication>
 #include <QDebug>
-#include <QDir>
 #include <QSettings>
-#include <QStandardPaths>
 #include <QtMath>
 
 namespace {
@@ -26,18 +25,6 @@ QString positionKey(int showId)
 }
 const char *const kLastShowKey = "player/lastShowId";
 
-// Sailjail only lets the app write inside ~/.config/<OrganizationName>/<ApplicationName>/.
-// A default QSettings would use ~/.config/com.koszala/sailcamp.conf, next to that directory,
-// and every write would fail silently.
-QSettings &settings()
-{
-    static QSettings *s = [] {
-        const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
-        QDir().mkpath(dir);
-        return new QSettings(dir + QStringLiteral("/sailcamp.conf"), QSettings::IniFormat);
-    }();
-    return *s;
-}
 }
 
 Player::Player(QObject *parent)
@@ -189,7 +176,7 @@ void Player::playEpisode(int showId, double startAt)
 
 void Player::restoreLastSession()
 {
-    const int showId = settings().value(QLatin1String(kLastShowKey)).toInt();
+    const int showId = appSettings().value(QLatin1String(kLastShowKey)).toInt();
     if (showId > 0 && m_showId <= 0)
         openEpisode(showId, savedPosition(showId), false);
 }
@@ -214,8 +201,8 @@ void Player::openEpisode(int showId, double resumeAt, bool play)
     m_episode->load();
 
     if (changed) {
-        settings().setValue(QLatin1String(kLastShowKey), showId);
-        settings().sync();
+        appSettings().setValue(QLatin1String(kLastShowKey), showId);
+        appSettings().sync();
         emit showIdChanged();
     }
     setWantPlay(play);
@@ -565,7 +552,7 @@ void Player::onRetryTimeout()
 
 void Player::finishRecovery()
 {
-    qDebug() << "Player: stream recovered at" << m_resumeAt << "s";
+    qInfo() << "Player: stream recovered at" << m_resumeAt << "s";
     m_recovering = false;
     m_recoveryAttempts = 0;
     notifyBusy();
@@ -588,7 +575,7 @@ void Player::giveUp(const QString &error)
 
 double Player::savedPosition(int showId) const
 {
-    return settings().value(positionKey(showId), 0.0).toDouble();
+    return appSettings().value(positionKey(showId), 0.0).toDouble();
 }
 
 void Player::savePosition()
@@ -604,7 +591,7 @@ void Player::storePosition(int showId, double seconds)
 {
     if (showId <= 0)
         return;
-    QSettings &s = settings();
+    QSettings &s = appSettings();
     const QString key = positionKey(showId);
     const double rounded = qFloor(seconds);
     if (rounded < 5) {

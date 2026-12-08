@@ -12,6 +12,18 @@ Lista odcinków, szczegóły z tracklistą i odtwarzacz (wersja do testów na te
   `Player` (globalny `player` w QML): QMediaPlayer, pozycja per odcinek w QSettings,
   seek ponawiany aż backend „trafi”, odzyskiwanie zerwanego strumienia (błąd,
   przedwczesny EOS, zawieszona pozycja) przez pobranie świeżego URL-a.
+- Logowanie (`Session`, globalny `session` w QML) – działa na telefonie (0.1.0-6):
+  `LoginPage.qml` = WebView z bandcamp.com/login. Ciasteczko `identity` jest HttpOnly →
+  czyta je uprzywilejowany komponent Gecko `webengine/SailcampCookies.js` (manifest
+  rejestrowany przed startem Gecko: `WebEngine::initialize(profil, false)` →
+  `addComponentManifest` → `runEmbedding`, dopiero przy otwarciu logowania). Most:
+  `sailcamp:get-cookies`/`sailcamp:clear-cookies` → `sailcamp:cookies`/`sailcamp:cleared`.
+  Druga, niezależna droga: odczyt `~/.cache/com.koszala/sailcamp/.mozilla/cookies.sqlite`
+  (QtSql, read-only) co 2 s na stronie logowania. Obserwatory rejestrowane też po
+  sygnale `initialized` (przed startem Gecko mogą ginąć). Która droga zadziałała – nieustalone.
+  Ciasteczka → cookie jar `BandcampApi` + `sailcamp.conf`; weryfikacja
+  `GET /api/fan/2/collection_summary` (bez sesji: `{"error":true,"error_message":"must be logged in"}`;
+  kształt odpowiedzi po zalogowaniu NIEPOTWIERDZONY – zakładam `fan_id` + `collection_summary.username`).
 - MPRIS (`qml/components/Mpris.qml`): poprzedni/następny = utwory w audycji.
   Jednostki pozycji przyjęte jako ms – do potwierdzenia na ekranie blokady.
 - Typy QML w module `harbour.sailcamp 1.0`.
@@ -31,7 +43,8 @@ Lista odcinków, szczegóły z tracklistą i odtwarzacz (wersja do testów na te
 ## Pułapki
 - Sailjail: zapis tylko w `~/.config/com.koszala/sailcamp/` (katalog!). Domyślny
   `QSettings()` pisze do `~/.config/com.koszala/sailcamp.conf` i cicho zawodzi →
-  używać `settings()` z `Player.cpp` (AppConfigLocation). Objaw: brak wznawiania.
+  używać `appSettings()` z `src/AppSettings.h` (AppConfigLocation). Objaw: brak wznawiania.
+- Logi: Sailfish może wycinać `qDebug` → diagnostykę logować przez `qInfo`/`qWarning`.
 - Logi z telefonu: Sailjail kieruje stdout do journald →
   `QT_LOGGING_TO_CONSOLE=1 invoker --type=silica-qt5 /usr/bin/harbour-sailcamp 2>&1`
   albo `devel-su journalctl -f _COMM=harbour-sailcamp`.
@@ -52,7 +65,10 @@ Lista odcinków, szczegóły z tracklistą i odtwarzacz (wersja do testów na te
 
 ## Do zrobienia
 - [x] Lista odcinków, tracklista, odtwarzacz, wznawianie (sprawdzone na Jolla Phone 2026).
-- [ ] Wishlista: oznaczenie utworów z audycji + przycisk „kup” z ceną (MVP pkt 3).
+Kolejność ustalona 2026-12-08: logowanie → wishlista → feed → (później) kupowanie.
+- [x] Logowanie przez WebView (potwierdzone 2026-12-08; wylogowanie jeszcze nietestowane).
+- [ ] Wishlista: odczyt (fan_id z sesji) + oznaczenie utworów z audycji; dodawanie
+      przez `collect_item_cb` (wymaga logowania).
 - [ ] Feed fana `https://bandcamp.com/ammonium/feed` – nowe wydania od obserwowanych
       artystów/wytwórni. Nierozpoznane: endpoint (prawdopodobnie `/fan_dash_feed_updates`)
       i czy wymaga zalogowania (ciasteczko `identity`) – zbadać jak wishlistę.
@@ -62,7 +78,7 @@ Lista odcinków, szczegóły z tracklistą i odtwarzacz (wersja do testów na te
 - [ ] Przetestować połączenie przychodzące (zewnętrzna pauza → przycisk „play”).
 - [ ] Pauza po wyjęciu słuchawek.
 - [ ] Dłuższe wznawianie strumienia przy braku sieci (teraz 6 prób, ~1 min).
-- [ ] Logowanie (WebView) i dodawanie do wishlisty (MVP pkt 4).
+- [ ] Kupowanie: przycisk „kup” z ceną → album w przeglądarce (odłożone).
 
 ## Odniesienia
 - `../harbour-audioshelf` – istniejąca aplikacja audio autora (do podejrzenia:

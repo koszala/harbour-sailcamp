@@ -4,6 +4,8 @@
 #include <QObject>
 #include <QDateTime>
 #include <QJsonObject>
+#include <QList>
+#include <QNetworkCookie>
 #include <QUrl>
 
 class QNetworkAccessManager;
@@ -19,7 +21,12 @@ public:
     // GET a JSON endpoint; the caller owns the reply (deleteLater() it).
     QNetworkReply *getJson(const QUrl &url);
 
+    // Session cookies (from the WebView login) sent with every request to *.bandcamp.com.
+    void setSessionCookies(const QList<QNetworkCookie> &cookies);
+    void clearSessionCookies();
+
     QUrl radioListUrl() const;
+    QUrl collectionSummaryUrl() const;
     QUrl radioShowUrl(int showId) const;
 
     // Parses a finished reply. Returns false and fills *error on failure.

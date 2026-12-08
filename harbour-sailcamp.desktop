@@ -8,4 +8,4 @@ Name=Sailcamp
 [X-Sailjail]
 OrganizationName=com.koszala
 ApplicationName=sailcamp
-Permissions=Internet;Audio;MediaIndexing
+Permissions=Internet;Audio;MediaIndexing;WebView

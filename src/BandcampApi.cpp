@@ -4,6 +4,7 @@
 #include <QJsonDocument>
 #include <QLocale>
 #include <QNetworkAccessManager>
+#include <QNetworkCookieJar>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QRegularExpression>
@@ -35,6 +36,25 @@ QNetworkReply *BandcampApi::getJson(const QUrl &url)
     request.setRawHeader("Accept", "application/json");
     request.setAttribute(QNetworkRequest::FollowRedirectsAttribute, true);
     return m_nam->get(request);
+}
+
+void BandcampApi::setSessionCookies(const QList<QNetworkCookie> &cookies)
+{
+    clearSessionCookies();
+    QNetworkCookieJar *jar = m_nam->cookieJar();
+    for (const QNetworkCookie &cookie : cookies)
+        jar->insertCookie(cookie);
+}
+
+void BandcampApi::clearSessionCookies()
+{
+    // A fresh jar drops everything, including cookies Bandcamp set on our own requests.
+    m_nam->setCookieJar(new QNetworkCookieJar(m_nam));
+}
+
+QUrl BandcampApi::collectionSummaryUrl() const
+{
+    return QUrl(QString::fromLatin1(kBaseUrl) + QStringLiteral("/api/fan/2/collection_summary"));
 }
 
 QUrl BandcampApi::radioListUrl() const

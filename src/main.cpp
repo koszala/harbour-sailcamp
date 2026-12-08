@@ -6,6 +6,7 @@
 #include "Episode.h"
 #include "EpisodeModel.h"
 #include "Player.h"
+#include "Session.h"
 #include "TrackModel.h"
 
 int main(int argc, char *argv[])
@@ -26,8 +27,12 @@ int main(int argc, char *argv[])
     Player *player = new Player(app.data());
     player->restoreLastSession();
 
+    Session *session = new Session(app.data());
+    session->verify();
+
     QScopedPointer<QQuickView> view(SailfishApp::createView());
     view->rootContext()->setContextProperty(QStringLiteral("player"), player);
+    view->rootContext()->setContextProperty(QStringLiteral("session"), session);
     view->setSource(SailfishApp::pathToMainQml());
     view->show();
 

@@ -29,7 +29,20 @@ Page {
         }
 
         PullDownMenu {
-            busy: episodes.loading
+            busy: episodes.loading || session.checking
+            MenuItem {
+                text: session.loggedIn
+                      ? qsTr("Log out (%1)").arg(session.username)
+                      : qsTr("Log in to Bandcamp")
+                onClicked: {
+                    if (session.loggedIn) {
+                        Remorse.popupAction(page, qsTr("Logged out"), function() { session.logout() })
+                    } else {
+                        session.prepareWebEngine()
+                        pageStack.push(Qt.resolvedUrl("LoginPage.qml"))
+                    }
+                }
+            }
             MenuItem {
                 text: qsTr("Refresh")
                 onClicked: episodes.refresh()

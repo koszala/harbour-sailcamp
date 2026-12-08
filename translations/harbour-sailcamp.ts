@@ -97,6 +97,29 @@
         <source>stopped at %1</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Log out (%1)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Log in to Bandcamp</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Logged out</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>LoginPage</name>
+    <message>
+        <source>Checking the Bandcamp session…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Waiting for login</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>Player</name>
@@ -121,6 +144,21 @@
     </message>
     <message>
         <source>Open track in browser</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>Session</name>
+    <message>
+        <source>Bandcamp did not accept the login</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Bandcamp session expired, please log in again</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unexpected response from Bandcamp</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
