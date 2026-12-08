@@ -38,7 +38,7 @@ Page {
                     if (session.loggedIn) {
                         Remorse.popupAction(page, qsTr("Logged out"), function() { session.logout() })
                     } else {
-                        session.prepareWebEngine()
+                        session.prepareLogin()
                         pageStack.push(Qt.resolvedUrl("LoginPage.qml"))
                     }
                 }

@@ -27,6 +27,7 @@ public:
 
     QUrl radioListUrl() const;
     QUrl collectionSummaryUrl() const;
+    QUrl logoutUrl() const;
     QUrl radioShowUrl(int showId) const;
 
     // Parses a finished reply. Returns false and fills *error on failure.

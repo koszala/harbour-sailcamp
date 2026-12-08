@@ -5,37 +5,24 @@
 #include <QDateTime>
 #include <QDebug>
 #include <QFile>
-#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkReply>
+#include <QSet>
 #include <QSettings>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QStandardPaths>
-#include <QTimer>
-#include <sailfishapp.h>
-#include <webengine.h>
 
 namespace {
 const char *const kCookiesKey = "session/cookies";
 const char *const kFanIdKey = "session/fanId";
 const char *const kUsernameKey = "session/username";
 const char *const kClearWebCookiesKey = "session/clearWebCookies";
-
-const QString kTopicGetCookies = QStringLiteral("sailcamp:get-cookies");
-const QString kTopicClearCookies = QStringLiteral("sailcamp:clear-cookies");
-const QString kTopicCookies = QStringLiteral("sailcamp:cookies");
-const QString kTopicCleared = QStringLiteral("sailcamp:cleared");
-
-QVariantMap toMap(const QVariant &data)
-{
-    // recvObserve delivers parsed JSON; be lenient and accept a raw JSON string too.
-    if (data.type() == QVariant::String)
-        return QJsonDocument::fromJson(data.toString().toUtf8()).object().toVariantMap();
-    return data.toMap();
-}
+// Written by 0.1.0-7..9; the identity value turned out to be stable per account, so a
+// logged-out fingerprint would also block the next login. Only removed now.
+const char *const kRevokedIdentityKey = "session/revokedIdentity";
 
 QNetworkCookie cookieFromGecko(const QVariantMap &c)
 {
@@ -45,11 +32,9 @@ QNetworkCookie cookieFromGecko(const QVariantMap &c)
     cookie.setPath(c.value(QStringLiteral("path")).toString());
     cookie.setSecure(c.value(QStringLiteral("isSecure")).toBool());
     cookie.setHttpOnly(c.value(QStringLiteral("isHttpOnly")).toBool());
-    if (!c.value(QStringLiteral("isSession")).toBool()) {
-        const qint64 expiry = static_cast<qint64>(c.value(QStringLiteral("expiry")).toDouble());
-        if (expiry > 0)
-            cookie.setExpirationDate(QDateTime::fromMSecsSinceEpoch(expiry * 1000, Qt::UTC));
-    }
+    const qint64 expiry = static_cast<qint64>(c.value(QStringLiteral("expiry")).toDouble());
+    if (expiry > 0)
+        cookie.setExpirationDate(QDateTime::fromMSecsSinceEpoch(expiry * 1000, Qt::UTC));
     return cookie;
 }
 
@@ -66,77 +51,45 @@ QByteArray identityOf(const QList<QNetworkCookie> &cookies)
 Session::Session(QObject *parent)
     : QObject(parent)
 {
+    appSettings().remove(QLatin1String(kRevokedIdentityKey));
     loadStoredSession();
 }
 
+void Session::webLogoutDone()
+{
+    qInfo() << "Session: WebView logout done";
+    setClearPending(false);
+    readCookieDatabase();
+}
+
 // --- WebView side ----------------------------------------------------------------------------
+//
+// The QML WebView starts Gecko itself with the default profile in CacheLocation
+// (~/.cache/<org>/<app>, allowed by Sailjail); its cookie store is .mozilla/cookies.sqlite.
+// The "identity" cookie is HttpOnly, so page JavaScript cannot read it - but it is a
+// persistent cookie and Gecko writes it to that database right after login.
+// (A privileged Gecko component registered via WebEngine::addComponentManifest() was
+// tried first and never answered on SFOS 5.1 / Gecko ESR 91.)
 
 QString Session::cookieDatabasePath()
 {
-    // WebEngine profile root (CacheLocation, see prepareWebEngine()) + ".mozilla/".
     return QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
             + QStringLiteral("/.mozilla/cookies.sqlite");
 }
 
-void Session::prepareWebEngine()
+void Session::prepareLogin()
 {
-    if (m_webEngineReady)
+    if (m_geckoStarted)
         return;
-
-    using SailfishOS::WebEngine;
-    if (clearPending()) {
-        // Logged out while Gecko was not running: its cookie store can simply be deleted.
+    // Logged out earlier: Gecko is not running yet, so its cookie store can be deleted
+    // and the login page starts with a clean profile.
+    if (clearPending())
         removeCookieDatabase();
-    }
-
-    // Profile in ~/.cache/<org>/<app> (the default, allowed by Sailjail). runEmbedding=false:
-    // our component manifest has to be registered before Gecko starts, otherwise its
-    // "app-startup" category entry never fires.
-    const QString profile = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
-    WebEngine::initialize(profile, false);
-    WebEngine *engine = WebEngine::instance();
-    const QString manifest =
-        SailfishApp::pathTo(QStringLiteral("webengine/SailcampCookies.manifest")).toLocalFile();
-    qInfo() << "Session: starting Gecko, profile" << profile << "already initialized:"
-             << engine->isInitialized() << "manifest" << manifest
-             << (QFile::exists(manifest) ? "found" : "MISSING");
-
-    engine->addComponentManifest(manifest);
-    connect(engine, &WebEngine::recvObserve, this, &Session::onObserve);
-    connect(engine, &WebEngine::initialized, this, [this]() {
-        qInfo() << "Session: Gecko initialized";
-        registerObservers(); // registrations made before init may be dropped
-        requestCookies();
-    });
-    registerObservers();
-    QTimer::singleShot(0, engine, [engine]() { engine->runEmbedding(); });
-
-    m_webEngineReady = true;
-    emit webEngineReadyChanged();
-}
-
-void Session::registerObservers()
-{
-    SailfishOS::WebEngine *engine = SailfishOS::WebEngine::instance();
-    engine->addObserver(kTopicCookies);
-    engine->addObserver(kTopicCleared);
+    m_geckoStarted = true; // the login page's WebView keeps Gecko alive from now on
 }
 
 void Session::requestCookies()
 {
-    if (!m_webEngineReady)
-        return;
-    SailfishOS::WebEngine *engine = SailfishOS::WebEngine::instance();
-    if (clearPending()) {
-        engine->notifyObservers(kTopicClearCookies, QVariant(QVariantMap()));
-        return;
-    }
-    // Two independent routes, whichever delivers first wins:
-    //  1. the privileged Gecko component (also sees session-only cookies),
-    //  2. Gecko's cookie database on disk (only persistent cookies, written shortly
-    //     after they are set) - works even if the component failed to load.
-    if (engine->isInitialized())
-        engine->notifyObservers(kTopicGetCookies, QVariant(QVariantMap()));
     readCookieDatabase();
 }
 
@@ -160,7 +113,8 @@ void Session::readCookieDatabase()
             QSqlQuery q(db);
             if (!q.exec(QStringLiteral(
                     "SELECT name, value, host, path, expiry, isSecure, isHttpOnly, originAttributes "
-                    "FROM moz_cookies WHERE host = 'bandcamp.com' OR host LIKE '%.bandcamp.com'"))) {
+                    "FROM moz_cookies WHERE host = 'bandcamp.com' OR host LIKE '%.bandcamp.com' "
+                    "ORDER BY creationTime DESC"))) {
                 error = q.lastError().text();
             }
             while (q.next()) {
@@ -210,38 +164,47 @@ bool Session::clearPending() const
 void Session::setClearPending(bool pending)
 {
     QSettings &s = appSettings();
+    if (pending == clearPending())
+        return;
     if (pending)
         s.setValue(QLatin1String(kClearWebCookiesKey), true);
     else
         s.remove(QLatin1String(kClearWebCookiesKey));
     s.sync();
+    emit webLogoutPendingChanged();
 }
 
-void Session::onObserve(const QString &topic, const QVariant &data)
+QUrl Session::logoutUrl() const
 {
-    if (topic == kTopicCleared) {
-        qInfo() << "Session: WebView cookies cleared by the component";
-        setClearPending(false);
+    return BandcampApi::instance()->logoutUrl();
+}
+
+void Session::handleCookies(const QList<QNetworkCookie> &all, const QString &source)
+{
+    // After a logout the WebView profile still holds the old session until the login page
+    // has run bandcamp.com/logout in it (webLogoutDone()); ignore cookies until then.
+    if (clearPending()) {
+        setDiagnostics(QStringLiteral("%1: waiting for the WebView logout").arg(source));
         return;
     }
-    if (topic != kTopicCookies)
-        return;
-
+    // The profile can hold several cookies with the same name (different host/path).
+    // Input is newest first: keep the newest unexpired cookie of each name.
+    const QDateTime now = QDateTime::currentDateTimeUtc();
     QList<QNetworkCookie> cookies;
-    const QVariantList list = toMap(data).value(QStringLiteral("cookies")).toList();
-    for (const QVariant &v : list)
-        cookies.append(cookieFromGecko(v.toMap()));
-    handleCookies(cookies, QStringLiteral("component"));
-}
-
-void Session::handleCookies(const QList<QNetworkCookie> &cookies, const QString &source)
-{
-    if (clearPending())
-        return; // stale cookies from before a logout; a clear is on its way
+    QSet<QByteArray> names;
+    for (const QNetworkCookie &c : all) {
+        if (c.expirationDate().isValid() && c.expirationDate() < now)
+            continue;
+        if (names.contains(c.name()))
+            continue;
+        names.insert(c.name());
+        cookies.append(c);
+    }
 
     const QByteArray identity = identityOf(cookies);
-    const QString info = QStringLiteral("%1: %2 cookies, identity %3")
-            .arg(source).arg(cookies.size()).arg(identity.isEmpty() ? "missing" : "present");
+    const QString info = QStringLiteral("%1: %2 cookies (%3 used), identity %4")
+            .arg(source).arg(all.size()).arg(cookies.size())
+            .arg(identity.isEmpty() ? "missing" : "present");
     if (info != m_diagnostics)
         qInfo() << "Session:" << info;
     setDiagnostics(info);
@@ -343,22 +306,31 @@ void Session::logout()
 {
     if (m_reply)
         m_reply->abort();
+    QSettings &s = appSettings();
+    // End the session on Bandcamp's side too: Gecko keeps the same identity cookie in
+    // memory until it exits, and an invalidated session no longer counts as logged in.
+    if (!m_identity.isEmpty()) {
+        QNetworkReply *reply = BandcampApi::instance()->getJson(BandcampApi::instance()->logoutUrl());
+        connect(reply, &QNetworkReply::finished, reply, [reply]() {
+            qInfo() << "Session: Bandcamp logout:"
+                    << reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt()
+                    << reply->errorString();
+            reply->deleteLater();
+        });
+    }
     m_cookies.clear();
     m_identity.clear();
     BandcampApi::instance()->clearSessionCookies();
 
-    QSettings &s = appSettings();
     s.remove(QLatin1String(kCookiesKey));
     s.remove(QLatin1String(kFanIdKey));
     s.remove(QLatin1String(kUsernameKey));
     s.sync();
-    // The WebView profile still holds the Bandcamp cookies. If Gecko is running, ask the
-    // component to remove them; otherwise delete the cookie database before it starts
-    // (prepareWebEngine() retries if this fails).
+    // The WebView profile still holds the session: delete its cookie store now if Gecko is
+    // not running in this process; otherwise the login page first runs bandcamp.com/logout
+    // in the WebView (webLogoutPending) and reports back via webLogoutDone().
     setClearPending(true);
-    if (m_webEngineReady)
-        SailfishOS::WebEngine::instance()->notifyObservers(kTopicClearCookies, QVariant(QVariantMap()));
-    else
+    if (!m_geckoStarted)
         removeCookieDatabase();
 
     setState(0, QString());

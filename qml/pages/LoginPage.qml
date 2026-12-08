@@ -3,24 +3,40 @@ import Sailfish.Silica 1.0
 import Sailfish.WebView 1.0
 
 // Bandcamp's own login form in a WebView: the app never touches the password.
-// Push only after session.prepareWebEngine() (Gecko must start with our cookie component).
+// Call session.prepareLogin() before pushing. The session cookie is picked up from the
+// WebView's cookie database (see Session).
 WebViewPage {
     id: page
     allowedOrientations: Orientation.All
 
+    readonly property url loginUrl: "https://bandcamp.com/login"
+    // Logged out earlier in this run: Gecko still holds the old session in memory, so let
+    // Bandcamp end it inside the WebView before showing the login form.
+    readonly property bool loggingOut: session.webLogoutPending
+
     WebView {
         id: webView
         anchors { top: parent.top; left: parent.left; right: parent.right; bottom: status.top }
-        url: "https://bandcamp.com/login"
-        onLoadingChanged: if (!loading) session.requestCookies()
+        url: page.loggingOut ? session.logoutUrl : page.loginUrl
+        onLoadingChanged: {
+            if (loading)
+                return
+            if (page.loggingOut) {
+                // /logout answers 303 -> https://bandcamp.com/ ; wait until we land there
+                var u = url.toString()
+                if (u.indexOf("https://bandcamp.com") === 0 && u.indexOf("/logout") < 0)
+                    session.webLogoutDone() // loggingOut -> false, url -> loginUrl
+                return
+            }
+            session.requestCookies()
+        }
     }
 
-    // Gecko writes cookies to disk asynchronously and the component may push them at any
-    // time: keep asking until the session is confirmed.
+    // Gecko writes cookies to disk asynchronously: keep looking until the session is confirmed.
     Timer {
         interval: 2000
         repeat: true
-        running: page.status === PageStatus.Active && !session.loggedIn
+        running: page.status === PageStatus.Active && !session.loggedIn && !page.loggingOut
         onTriggered: session.requestCookies()
     }
 

@@ -84,6 +84,22 @@ Przykładowe odpowiedzi: `docs/samples/`.
   Z pamięci (nie testowane): przy przeterminowanym crumbie serwer zwraca
   błąd `invalid_crumb` z nowym tokenem → ponowić żądanie.
 
+## Sesja zalogowanego fana (potwierdzone 2026-12-08 na telefonie)
+`GET https://bandcamp.com/api/fan/2/collection_summary` z ciasteczkiem `identity`:
+- bez sesji: HTTP 200, `{"error":true,"error_message":"must be logged in"}`
+- z sesją: `{"fan_id":3179257,"collection_summary":{"fan_id":…,"username":"ammonium",
+  "url":"https://bandcamp.com/ammonium","tralbum_lookup":{"a991827534":{"item_type":"a",
+  "item_id":991827534,"band_id":…,"purchased":"07 Aug 2026 06:57:14 GMT"},…}}}`
+  – `tralbum_lookup` = kupione pozycje (klucz `<a|t><item_id>`) → oznaczenie „już masz”.
+
+`GET https://bandcamp.com/logout` → 303 na `https://bandcamp.com/`; kończy sesję
+(potwierdzone w WebView 2026-12-08: po nim strona logowania pokazuje formularz).
+
+Wartość `identity` jest stała dla konta – po wylogowaniu i ponownym logowaniu ta sama.
+
+Ciasteczko `identity` jest HttpOnly i trwałe; WebView (Gecko) zapisuje je w
+`<profil>/.mozilla/cookies.sqlite`, tabela `moz_cookies`.
+
 ## Zakup
 Brak API. Otwierać `album_url` w przeglądarce / WebView – użytkownik kończy
 płatność sam. Nie implementować płatności w aplikacji.

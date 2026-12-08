@@ -12,18 +12,20 @@ Lista odcinków, szczegóły z tracklistą i odtwarzacz (wersja do testów na te
   `Player` (globalny `player` w QML): QMediaPlayer, pozycja per odcinek w QSettings,
   seek ponawiany aż backend „trafi”, odzyskiwanie zerwanego strumienia (błąd,
   przedwczesny EOS, zawieszona pozycja) przez pobranie świeżego URL-a.
-- Logowanie (`Session`, globalny `session` w QML) – działa na telefonie (0.1.0-6):
-  `LoginPage.qml` = WebView z bandcamp.com/login. Ciasteczko `identity` jest HttpOnly →
-  czyta je uprzywilejowany komponent Gecko `webengine/SailcampCookies.js` (manifest
-  rejestrowany przed startem Gecko: `WebEngine::initialize(profil, false)` →
-  `addComponentManifest` → `runEmbedding`, dopiero przy otwarciu logowania). Most:
-  `sailcamp:get-cookies`/`sailcamp:clear-cookies` → `sailcamp:cookies`/`sailcamp:cleared`.
-  Druga, niezależna droga: odczyt `~/.cache/com.koszala/sailcamp/.mozilla/cookies.sqlite`
-  (QtSql, read-only) co 2 s na stronie logowania. Obserwatory rejestrowane też po
-  sygnale `initialized` (przed startem Gecko mogą ginąć). Która droga zadziałała – nieustalone.
-  Ciasteczka → cookie jar `BandcampApi` + `sailcamp.conf`; weryfikacja
-  `GET /api/fan/2/collection_summary` (bez sesji: `{"error":true,"error_message":"must be logged in"}`;
-  kształt odpowiedzi po zalogowaniu NIEPOTWIERDZONY – zakładam `fan_id` + `collection_summary.username`).
+- Logowanie (`Session`, globalny `session` w QML) – działa na telefonie:
+  `LoginPage.qml` = WebView z bandcamp.com/login (aplikacja nie widzi hasła).
+  Ciasteczko `identity` (HttpOnly, trwałe) czytane z bazy Gecko
+  `~/.cache/com.koszala/sailcamp/.mozilla/cookies.sqlite` (QtSql, read-only, co 2 s na
+  stronie logowania) → cookie jar `BandcampApi` + `sailcamp.conf`; weryfikacja
+  `GET /api/fan/2/collection_summary` (opis w `docs/bandcamp-api.md`).
+  Wylogowanie: `GET /logout` (303 → strona główna) z sesją aplikacji unieważnia
+  `identity` po stronie Bandcampa; jeśli Gecko działa w tym uruchomieniu, LoginPage
+  najpierw ładuje `/logout` w WebView (`session.webLogoutPending`), potem formularz
+  (`webLogoutDone()`); do tego czasu ciasteczka z bazy są ignorowane. Gdy Gecko nie
+  działa, `cookies.sqlite` jest kasowany (od razu albo przy następnym `prepareLogin()`).
+  Baza może mieć kilka ciasteczek o tej samej nazwie → brane najnowsze niewygasłe.
+  Odrzucone: komponent Gecko przez `WebEngine::addComponentManifest()` – na SFOS 5.1
+  (Gecko ESR 91) nigdy nie odpowiedział (sprawdzone 2026-12-08).
 - MPRIS (`qml/components/Mpris.qml`): poprzedni/następny = utwory w audycji.
   Jednostki pozycji przyjęte jako ms – do potwierdzenia na ekranie blokady.
 - Typy QML w module `harbour.sailcamp 1.0`.
@@ -44,6 +46,8 @@ Lista odcinków, szczegóły z tracklistą i odtwarzacz (wersja do testów na te
 - Sailjail: zapis tylko w `~/.config/com.koszala/sailcamp/` (katalog!). Domyślny
   `QSettings()` pisze do `~/.config/com.koszala/sailcamp.conf` i cicho zawodzi →
   używać `appSettings()` z `src/AppSettings.h` (AppConfigLocation). Objaw: brak wznawiania.
+- Wartość `identity` jest STAŁA dla konta (po wylogowaniu i ponownym logowaniu ta sama,
+  sprawdzone 2026-12-08) – nie da się po niej odróżnić starej sesji od nowej.
 - Logi: Sailfish może wycinać `qDebug` → diagnostykę logować przez `qInfo`/`qWarning`.
 - Logi z telefonu: Sailjail kieruje stdout do journald →
   `QT_LOGGING_TO_CONSOLE=1 invoker --type=silica-qt5 /usr/bin/harbour-sailcamp 2>&1`
@@ -66,7 +70,7 @@ Lista odcinków, szczegóły z tracklistą i odtwarzacz (wersja do testów na te
 ## Do zrobienia
 - [x] Lista odcinków, tracklista, odtwarzacz, wznawianie (sprawdzone na Jolla Phone 2026).
 Kolejność ustalona 2026-12-08: logowanie → wishlista → feed → (później) kupowanie.
-- [x] Logowanie przez WebView (potwierdzone 2026-12-08; wylogowanie jeszcze nietestowane).
+- [x] Logowanie przez WebView (potwierdzone 2026-12-08). Wylogowanie i ponowne logowanie bez restartu potwierdzone (0.1.0-10).
 - [ ] Wishlista: odczyt (fan_id z sesji) + oznaczenie utworów z audycji; dodawanie
       przez `collect_item_cb` (wymaga logowania).
 - [ ] Feed fana `https://bandcamp.com/ammonium/feed` – nowe wydania od obserwowanych

@@ -57,6 +57,12 @@ QUrl BandcampApi::collectionSummaryUrl() const
     return QUrl(QString::fromLatin1(kBaseUrl) + QStringLiteral("/api/fan/2/collection_summary"));
 }
 
+QUrl BandcampApi::logoutUrl() const
+{
+    // Answers 303 -> https://bandcamp.com/ (checked 2026-12-08); invalidates the session.
+    return QUrl(QString::fromLatin1(kBaseUrl) + QStringLiteral("/logout"));
+}
+
 QUrl BandcampApi::radioListUrl() const
 {
     return QUrl(QString::fromLatin1(kBaseUrl) + QStringLiteral("/api/bcweekly/3/list"));

@@ -2,7 +2,7 @@ Name:       harbour-sailcamp
 
 Summary:    Bandcamp Radio client for Sailfish OS
 Version:    0.1.0
-Release:    6
+Release:    10
 License:    LICENSE
 URL:        https://dev.koszala.com/
 Source0:    %{name}-%{version}.tar.bz2
@@ -21,7 +21,6 @@ BuildRequires:  pkgconfig(Qt5Network)
 BuildRequires:  pkgconfig(Qt5Sql)
 BuildRequires:  pkgconfig(Qt5Multimedia)
 BuildRequires:  pkgconfig(Qt5DBus)
-BuildRequires:  sailfish-components-webview-qt5-devel
 BuildRequires:  desktop-file-utils
 
 %description
